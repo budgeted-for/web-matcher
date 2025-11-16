@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Transaction Reconciliation Report</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      line-height: 1.6;
+      color: #333;
+      background-color: #f5f5f5;
+      padding: 20px;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      padding: 30px;
+    }
+    h1 {
+      color: #2c3e50;
+      margin-bottom: 30px;
+      border-bottom: 3px solid #3498db;
+      padding-bottom: 10px;
+    }
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 20px;
+      margin-bottom: 30px;
+    }
+    .summary-card {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 20px;
+      border-radius: 8px;
+      text-align: center;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .summary-card.matched {
+      background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+    }
+    .summary-card.only-bank {
+      background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+    }
+    .summary-card.only-app {
+      background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+    }
+    .summary-card.totals {
+      background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+      grid-column: 1 / -1;
+    }
+    .summary-card h2 {
+      font-size: 2.5em;
+      margin-bottom: 5px;
+    }
+    .summary-card h3 {
+      font-size: 1.2em;
+      margin-bottom: 10px;
+      opacity: 0.95;
+    }
+    .summary-card p {
+      font-size: 0.9em;
+      opacity: 0.9;
+    }
+    a.summary-card {
+      text-decoration: none;
+      color: inherit;
+      display: block;
+      cursor: pointer;
+    }
+    a.summary-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+    }
+    a.summary-card:active {
+      transform: translateY(0);
+    }
+    .totals-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 15px;
+      margin-top: 10px;
+    }
+    .total-item {
+      text-align: center;
+    }
+    .total-item .label {
+      font-size: 0.85em;
+      opacity: 0.8;
+      margin-bottom: 5px;
+    }
+    .total-item .value {
+      font-size: 1.5em;
+      font-weight: 600;
+    }
+    h2 {
+      color: #2c3e50;
+      margin-top: 30px;
+      margin-bottom: 15px;
+      font-size: 1.5em;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 30px;
+      background: white;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    thead {
+      background: #34495e;
+      color: white;
+    }
+    th {
+      padding: 12px;
+      text-align: left;
+      font-weight: 600;
+    }
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #e0e0e0;
+    }
+    tbody tr:hover {
+      background-color: #f8f9fa;
+    }
+    tbody tr.hypothetical {
+      background-color: #fff9e6;
+      border-left: 4px solid #ffc107;
+    }
+    tbody tr.hypothetical:hover {
+      background-color: #fff4d6;
+    }
+    .hypothetical-badge {
+      display: inline-block;
+      background-color: #ffc107;
+      color: #333;
+      font-size: 0.75em;
+      padding: 2px 6px;
+      border-radius: 3px;
+      margin-left: 8px;
+      font-weight: 600;
+    }
+    tbody tr.has-conflict {
+      background-color: #ffe6e6;
+      border-left: 4px solid #dc3545;
+    }
+    tbody tr.has-conflict:hover {
+      background-color: #ffd6d6;
+    }
+    .conflict-badge {
+      display: inline-block;
+      background-color: #dc3545;
+      color: #fff;
+      font-size: 0.75em;
+      padding: 2px 6px;
+      border-radius: 3px;
+      margin-left: 8px;
+      font-weight: 600;
+    }
+    .amount {
+      font-weight: 600;
+      font-family: 'Courier New', monospace;
+    }
+    .amount.positive {
+      color: #27ae60;
+    }
+    .amount.negative {
+      color: #e74c3c;
+    }
+    .date {
+      color: #7f8c8d;
+      font-size: 0.9em;
+    }
+    .description {
+      max-width: 300px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .no-data {
+      text-align: center;
+      padding: 40px;
+      color: #95a5a6;
+      font-style: italic;
+    }
+    .split-button {
+      background-color: #e74c3c;
+      color: white;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.85em;
+      font-weight: 600;
+      transition: background-color 0.2s;
+    }
+    .split-button:hover {
+      background-color: #c0392b;
+    }
+    .split-button:active {
+      background-color: #a93226;
+    }
+    .split-button:disabled {
+      background-color: #95a5a6;
+      cursor: not-allowed;
+    }
+    tbody tr.split {
+      opacity: 0.5;
+      text-decoration: line-through;
+    }
+    .actions-column {
+      width: 120px;
+      text-align: center;
+    }
+    .join-button {
+      background-color: #27ae60;
+      color: white;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.85em;
+      font-weight: 600;
+      transition: background-color 0.2s;
+    }
+    .join-button:hover {
+      background-color: #229954;
+    }
+    .join-button:active {
+      background-color: #1e8449;
+    }
+    .join-button:disabled {
+      background-color: #95a5a6;
+      cursor: not-allowed;
+    }
+    .probable-matches {
+      background-color: #f8f9fa;
+      border-left: 4px solid #3498db;
+      padding: 10px;
+      margin-top: 5px;
+    }
+    .probable-matches-header {
+      font-weight: 600;
+      color: #2c3e50;
+      margin-bottom: 8px;
+      font-size: 0.9em;
+    }
+    .probable-match-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px;
+      margin-bottom: 5px;
+      background-color: white;
+      border-radius: 4px;
+      border: 1px solid #e0e0e0;
+    }
+    .probable-match-item:last-child {
+      margin-bottom: 0;
+    }
+    .probable-match-info {
+      flex: 1;
+      display: flex;
+      gap: 15px;
+      align-items: center;
+    }
+    .probable-match-date {
+      color: #7f8c8d;
+      font-size: 0.9em;
+      min-width: 100px;
+    }
+    .probable-match-description {
+      flex: 1;
+      max-width: 300px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .probable-match-amount {
+      font-weight: 600;
+      font-family: 'Courier New', monospace;
+      min-width: 100px;
+      text-align: right;
+    }
+    .probable-match-id {
+      font-size: 0.85em;
+      color: #7f8c8d;
+      min-width: 60px;
+      text-align: right;
+      font-family: 'Courier New', monospace;
+    }
+    tbody tr.app-transaction-row {
+      border-bottom: 2px solid #3498db;
+    }
+    .transaction-id-row {
+      background-color: #f8f9fa;
+      font-size: 0.85em;
+      color: #7f8c8d;
+      padding: 4px 12px;
+    }
+    .transaction-id-row td {
+      border-bottom: 1px solid #e0e0e0;
+      padding: 4px 12px;
+    }
+    .number-column {
+      width: 60px;
+      text-align: center;
+      font-weight: 600;
+      color: #34495e;
+    }
+    .scroll-to-top {
+      position: fixed;
+      bottom: 30px;
+      right: 30px;
+      width: 50px;
+      height: 50px;
+      background: linear-gradient(135deg, #3498db 0%, #2980b9 100%);
+      color: white;
+      border: none;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      transition: transform 0.2s, box-shadow 0.2s;
+      z-index: 1000;
+    }
+    .scroll-to-top:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 6px 16px rgba(0,0,0,0.3);
+    }
+    .scroll-to-top:active {
+      transform: translateY(-1px);
+    }
+    html {
+      scroll-behavior: smooth;
+    }
+    .clear-storage-button {
+      background-color: #e74c3c;
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.95em;
+      font-weight: 600;
+      margin-bottom: 20px;
+      transition: background-color 0.2s, transform 0.2s;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    .clear-storage-button:hover {
+      background-color: #c0392b;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+    }
+    .clear-storage-button:active {
+      background-color: #a93226;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Transaction Reconciliation Report</h1>
+    
+    <button class="clear-storage-button" onclick="clearAllJoins()" title="Clear all cookies">
+      Clear saved JOINs
+    </button>
+    
+    <div class="summary">
+      <a href="#matched-section" class="summary-card matched">
+        <h2>{{ result.matched.length }}</h2>
+        <p>Matched Transactions</p>
+      </a>
+      <a href="#only-bank-section" class="summary-card only-bank">
+        <h2>{{ result.onlyInBank.length }}</h2>
+        <p>Only in Bank</p>
+      </a>
+      <a href="#only-app-section" class="summary-card only-app">
+        <h2>{{ result.onlyInApp.length }}</h2>
+        <p>Only in App</p>
+      </a>
+      <div class="summary-card totals">
+        <h3>Totals</h3>
+        <div class="totals-grid">
+          <div class="total-item">
+            <div class="label">Bank Total</div>
+            <div class="value">{{ result.totals.bankTotal | formatAmount }} EUR</div>
+          </div>
+          <div class="total-item">
+            <div class="label">Unmatched Total</div>
+            <div class="value">{{ result.totals.unmatchedTotal | formatAmount }} EUR</div>
+          </div>
+          <div class="total-item">
+            <div class="label">App Total</div>
+            <div class="value">{{ result.totals.appTotal | formatAmount }} EUR</div>
+          </div>
+          <div class="total-item">
+            <div class="label">Difference</div>
+            <div class="value {{ result.totals.difference | amountClass }}">{{ result.totals.difference | formatAmount }} EUR</div>
+          </div>
+          <div class="total-item">
+            <div class="label">Bank Transactions Count</div>
+            <div class="value">{{ result.totals.bankTransactionsCount }}</div>
+          </div>
+          <div class="total-item">
+            <div class="label">App Transactions Count</div>
+            <div class="value">{{ result.totals.appTransactionsCount }}</div>
+          </div>
+          <div class="total-item">
+            <div class="label">Total Transactions</div>
+            <div class="value">{{ result.totals.totalTransactions }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {% set transactionNumber = 0 %}
+    {% if result.matched.length > 0 %}
+    <h2 id="matched-section">Matched Transactions</h2>
+    <table id="matched-table">
+      <thead>
+        <tr>
+          <th class="number-column">№</th>
+          <th>Date</th>
+          <th>Bank Description</th>
+          <th>App Description</th>
+          <th>App Amount</th>
+          <th>Amount</th>
+          <th class="actions-column">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for match in result.matched %}
+        {% set transactionNumber = transactionNumber + 1 %}
+        {% set firstBank = match.banks[0] %}
+        {% set firstApp = match.apps[0] %}
+        {% set bankIdString = "" %}
+        {% for bank in match.banks %}
+          {% set bankIdNumber = bank.orderNumber | replace("bank-", "") %}
+          {% if loop.first %}
+            {% set bankIdString = "B-" + bankIdNumber %}
+          {% else %}
+            {% set bankIdString = bankIdString + ", B-" + bankIdNumber %}
+          {% endif %}
+        {% endfor %}
+        {% set appIdString = "" %}
+        {% for app in match.apps %}
+          {% set appIdNumber = app.orderNumber | replace("app-", "") %}
+          {% if loop.first %}
+            {% set appIdString = "A-" + appIdNumber %}
+          {% else %}
+            {% set appIdString = appIdString + ", A-" + appIdNumber %}
+          {% endif %}
+        {% endfor %}
+        {% set bankTotalAmount = 0 %}
+        {% for bank in match.banks %}
+          {% set bankTotalAmount = bankTotalAmount + bank.amount %}
+        {% endfor %}
+        {% set appTotalAmount = 0 %}
+        {% for app in match.apps %}
+          {% set appTotalAmount = appTotalAmount + app.amount %}
+        {% endfor %}
+        {% set bankHashes = "" %}
+        {% for bank in match.banks %}
+          {% if loop.first %}
+            {% set bankHashes = bank.hash %}
+          {% else %}
+            {% set bankHashes = bankHashes + "," + bank.hash %}
+          {% endif %}
+        {% endfor %}
+        {% set appHashes = "" %}
+        {% for app in match.apps %}
+          {% if loop.first %}
+            {% set appHashes = app.hash %}
+          {% else %}
+            {% set appHashes = appHashes + "," + app.hash %}
+          {% endif %}
+        {% endfor %}
+        <tr class="match-row {% if match.isHypothetical %}hypothetical{% endif %} {% if match.hasConflict %}has-conflict{% endif %}" 
+            data-match-index="{{ loop.index0 }}"
+            data-is-hypothetical="{{ match.isHypothetical }}"
+            data-has-conflict="{{ match.hasConflict or false }}"
+            data-bank-hashes="{{ bankHashes }}"
+            data-app-hashes="{{ appHashes }}">
+          <td class="number-column">{{ transactionNumber }}</td>
+          <td class="date">{{ firstBank.valueDate | formatDate }}</td>
+          <td class="description">
+            {% if match.banks.length > 1 %}
+              {% set bankDescriptions = "" %}
+              {% for bank in match.banks %}
+                {% if loop.first %}
+                  {% set bankDescriptions = bank.description %}
+                {% else %}
+                  {% set bankDescriptions = bankDescriptions + "; " + bank.description %}
+                {% endif %}
+              {% endfor %}
+              {{ bankDescriptions | escape }}
+            {% else %}
+              {{ firstBank.description | escape }}
+            {% endif %}
+            {% if match.hasConflict %}<span class="conflict-badge">With conflict</span>{% elif match.isHypothetical %}<span class="hypothetical-badge">Possibly Related</span>{% endif %}
+          </td>
+          <td class="description">
+            {% if match.apps.length > 1 %}
+              {% set appDescriptions = "" %}
+              {% for app in match.apps %}
+                {% set appDesc = app.note or app.category %}
+                {% if loop.first %}
+                  {% set appDescriptions = appDesc %}
+                {% else %}
+                  {% set appDescriptions = appDescriptions + "; " + appDesc %}
+                {% endif %}
+              {% endfor %}
+              {{ appDescriptions | escape }}
+            {% else %}
+              {{ (firstApp.note or firstApp.category) | escape }}
+            {% endif %}
+          </td>
+          <td class="amount {{ appTotalAmount | amountClass }}">
+            {{ appTotalAmount | formatAmount }} EUR
+          </td>
+          <td class="amount {{ bankTotalAmount | amountClass }}">
+            {{ bankTotalAmount | formatAmount }} EUR
+          </td>
+          <td class="actions-column">
+            <button class="split-button" onclick="splitTransaction(this)" title="Split transactions">
+              Split
+            </button>
+          </td>
+        </tr>
+        <tr class="transaction-id-row">
+          <td colspan="7">
+            {% if match.banks.length > 0 %}
+              {{ bankIdString }}{% if match.apps.length > 0 %}, {% endif %}
+            {% endif %}
+            {% if match.apps.length > 0 %}
+              {{ appIdString }}
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if result.onlyInBank.length > 0 %}
+    <h2 id="only-bank-section">Only in Bank</h2>
+    <table id="only-bank-table">
+      <thead>
+        <tr>
+          <th class="number-column">№</th>
+          <th>Date</th>
+          <th>Description</th>
+          <th>Type</th>
+          <th>Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for tx in result.onlyInBank %}
+        {% set transactionNumber = transactionNumber + 1 %}
+        {% set bankIdNumber = tx.orderNumber | replace("bank-", "") %}
+        {% set probableMatchForBank = null %}
+        {% set txDateISO = tx.valueDate | dateISO %}
+        {% set found = false %}
+        {% for pm in result.probableMatchesForBank %}
+          {% if not found %}
+            {% set pmDateISO = pm.bank.valueDate | dateISO %}
+            {% if pmDateISO == txDateISO and pm.bank.amount == tx.amount and pm.bank.description == tx.description and pm.bank.type == tx.type %}
+              {% set probableMatchForBank = pm %}
+              {% set found = true %}
+            {% endif %}
+          {% endif %}
+        {% endfor %}
+        <tr data-bank-hash="{{ tx.hash }}"
+            data-bank-date="{{ tx.valueDate | dateISO }}"
+            data-bank-description="{{ tx.description | escape }}"
+            data-bank-type="{{ tx.type | escape }}"
+            data-bank-amount="{{ tx.amount }}">
+          <td class="number-column">{{ transactionNumber }}</td>
+          <td class="date">{{ tx.valueDate | formatDate }}</td>
+          <td class="description">{{ tx.description | escape }}</td>
+          <td>{{ tx.type | escape }}</td>
+          <td class="amount {{ tx.amount | amountClass }}">
+            {{ tx.amount | formatAmount }} EUR
+          </td>
+        </tr>
+        <tr class="transaction-id-row">
+          <td colspan="5">B-{{ bankIdNumber }}</td>
+        </tr>
+        <tr>
+          <td colspan="5">
+            <div class="probable-matches" data-bank-hash="{{ tx.hash }}">
+              <div class="probable-matches-header">Possible matches:</div>
+              <div class="probable-matches-search">
+                <input type="text" class="search-input" placeholder="Поиск по названию или сумме...">
+                <div class="search-results" style="display: none;"></div>
+              </div>
+              {% if probableMatchForBank and probableMatchForBank.appCandidates.length > 0 %}
+              {% for appTx in probableMatchForBank.appCandidates %}
+              {% set appIdNumber = appTx.orderNumber | replace("app-", "") %}
+              <div class="probable-match-item">
+                <input type="checkbox" 
+                       class="probable-match-checkbox" 
+                       data-app-hash="{{ appTx.hash }}"
+                       data-app-date="{{ appTx.date | dateISO }}"
+                       data-app-category="{{ appTx.category | escape }}"
+                       data-app-note="{{ appTx.note | escape }}"
+                       data-app-amount="{{ appTx.amount }}"
+                       data-app-wallet="{{ appTx.wallet | escape }}"
+                       data-app-type="{{ appTx.type | escape }}"
+                       data-app-currency="{{ appTx.currency | escape }}"
+                       data-app-labels="{{ appTx.labels | escape }}"
+                       data-app-author="{{ appTx.author | escape }}">
+                <div class="probable-match-info">
+                  <span class="probable-match-date">{{ appTx.date | formatDate }}</span>
+                  <span class="probable-match-description">{{ (appTx.note or appTx.category) | escape }}</span>
+                  <span class="probable-match-amount {{ appTx.amount | amountClass }}">
+                    {{ appTx.amount | formatAmount }} EUR
+                  </span>
+                  <span class="probable-match-id">A-{{ appIdNumber }}</span>
+                </div>
+              </div>
+              {% endfor %}
+              {% endif %}
+              <button class="join-button" 
+                      onclick="joinTransactionFromBank(this)"
+                      data-bank-hash="{{ tx.hash }}"
+                      data-bank-date="{{ tx.valueDate | dateISO }}"
+                      data-bank-description="{{ tx.description | escape }}"
+                      data-bank-type="{{ tx.type | escape }}"
+                      data-bank-amount="{{ tx.amount }}"
+                      data-bank-value-date="{{ tx.valueDate | dateISO }}"
+                      data-bank-currency="{{ tx.currency | escape }}"
+                      data-bank-balance="{{ tx.balance }}"
+                      data-bank-notes="{{ tx.notes | escape }}">
+                Join
+              </button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <h2 id="only-bank-section">Only in Bank</h2>
+    <table id="only-bank-table">
+      <thead>
+        <tr>
+          <th class="number-column">№</th>
+          <th>Date</th>
+          <th>Description</th>
+          <th>Type</th>
+          <th>Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if result.onlyInApp.length > 0 %}
+    <h2 id="only-app-section">Only in App</h2>
+    <table id="only-app-table">
+      <thead>
+        <tr>
+          <th class="number-column">№</th>
+          <th>Date</th>
+          <th>Category</th>
+          <th>Note</th>
+          <th>Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for tx in result.onlyInApp %}
+        {% set transactionNumber = transactionNumber + 1 %}
+        {% set appIdNumber = tx.orderNumber | replace("app-", "") %}
+        {% set probableMatch = null %}
+        {% set txDateISO = tx.date | dateISO %}
+        {% set found = false %}
+        {% for pm in result.probableMatches %}
+          {% if not found %}
+            {% set pmDateISO = pm.app.date | dateISO %}
+            {% if pmDateISO == txDateISO and pm.app.amount == tx.amount and pm.app.category == tx.category and pm.app.note == tx.note %}
+              {% set probableMatch = pm %}
+              {% set found = true %}
+            {% endif %}
+          {% endif %}
+        {% endfor %}
+        <tr class="app-transaction-row" 
+            data-app-hash="{{ tx.hash }}"
+            data-app-date="{{ tx.date | dateISO }}"
+            data-app-category="{{ tx.category | escape }}"
+            data-app-note="{{ tx.note | escape }}"
+            data-app-amount="{{ tx.amount }}"
+            data-app-wallet="{{ tx.wallet | escape }}"
+            data-app-type="{{ tx.type | escape }}">
+          <td class="number-column">{{ transactionNumber }}</td>
+          <td class="date">{{ tx.date | formatDate }}</td>
+          <td>{{ tx.category | escape }}</td>
+          <td class="description">{{ tx.note | escape }}</td>
+          <td class="amount {{ tx.amount | amountClass }}">
+            {{ tx.amount | formatAmount }} EUR
+          </td>
+        </tr>
+        <tr class="transaction-id-row">
+          <td colspan="5">A-{{ appIdNumber }}</td>
+        </tr>
+        <tr>
+          <td colspan="5">
+            <div class="probable-matches" data-app-hash="{{ tx.hash }}">
+              <div class="probable-matches-header">Possible matches:</div>
+              <div class="probable-matches-search">
+                <input type="text" class="search-input" placeholder="Поиск по названию или сумме...">
+                <div class="search-results" style="display: none;"></div>
+              </div>
+              {% if probableMatch and probableMatch.bankCandidates.length > 0 %}
+              {% for bankTx in probableMatch.bankCandidates %}
+              {% set bankIdNumber = bankTx.orderNumber | replace("bank-", "") %}
+              <div class="probable-match-item">
+                <input type="checkbox" 
+                       class="probable-match-checkbox" 
+                       data-bank-hash="{{ bankTx.hash }}"
+                       data-bank-date="{{ bankTx.valueDate | dateISO }}"
+                       data-bank-description="{{ bankTx.description | escape }}"
+                       data-bank-type="{{ bankTx.type | escape }}"
+                       data-bank-amount="{{ bankTx.amount }}"
+                       data-bank-value-date="{{ bankTx.valueDate | dateISO }}"
+                       data-bank-currency="{{ bankTx.currency | escape }}"
+                       data-bank-balance="{{ bankTx.balance }}"
+                       data-bank-notes="{{ bankTx.notes | escape }}">
+                <div class="probable-match-info">
+                  <span class="probable-match-date">{{ bankTx.valueDate | formatDate }}</span>
+                  <span class="probable-match-description">{{ bankTx.description | escape }}</span>
+                  <span class="probable-match-amount {{ bankTx.amount | amountClass }}">
+                    {{ bankTx.amount | formatAmount }} EUR
+                  </span>
+                  <span class="probable-match-id">B-{{ bankIdNumber }}</span>
+                </div>
+              </div>
+              {% endfor %}
+              {% endif %}
+              <button class="join-button" 
+                      onclick="joinTransactionFromApp(this)"
+                      data-app-hash="{{ tx.hash }}"
+                      data-app-date="{{ tx.date | dateISO }}"
+                      data-app-category="{{ tx.category | escape }}"
+                      data-app-note="{{ tx.note | escape }}"
+                      data-app-amount="{{ tx.amount }}"
+                      data-app-wallet="{{ tx.wallet | escape }}"
+                      data-app-type="{{ tx.type | escape }}"
+                      data-app-currency="{{ tx.currency | escape }}"
+                      data-app-labels="{{ tx.labels | escape }}"
+                      data-app-author="{{ tx.author | escape }}">
+                Join
+              </button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <h2 id="only-app-section">Only in App</h2>
+    <table id="only-app-table">
+      <thead>
+        <tr>
+          <th class="number-column">№</th>
+          <th>Date</th>
+          <th>Category</th>
+          <th>Note</th>
+          <th>Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+
+  <button class="scroll-to-top" onclick="scrollToTop()" title="Up" aria-label="Scroll to top">↑</button>
+
+  <script>
+    // Initialize data for frontend script
+    window.__INITIAL_DATA__ = {
+      matchedCount: {{ result.matched.length }},
+      onlyInBankCount: {{ result.onlyInBank.length }},
+      onlyInAppCount: {{ result.onlyInApp.length }},
+      bankTotal: {{ result.totals.bankTotal }},
+      appTotal: {{ result.totals.appTotal }},
+      difference: {{ result.totals.difference }},
+      totalTransactions: {{ result.totals.totalTransactions }},
+      unmatchedTotal: {{ result.totals.unmatchedTotal }},
+      bankTransactionsCount: {{ result.totals.bankTransactionsCount }},
+      appTransactionsCount: {{ result.totals.appTransactionsCount }}
+    };
+    // Store full result for splitTransaction to access transaction data
+    window.__INITIAL_RESULT__ = {{ serializedResult | tojson }};
+  </script>
+  {% if frontendJs %}
+  <script>
+{{ frontendJs | safe }}
+  </script>
+  {% else %}
+  <script type="module" src="main.js"></script>
+  {% endif %}
+</body>
+</html>
+

@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "outDir": "./dist/frontend",
+    "module": "ES2022",
+    "moduleResolution": "bundler"
+  },
+  "include": ["src/frontend/**/*"],
+  "exclude": ["node_modules", "dist", "tests"]
+}
+
